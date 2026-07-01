@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import hashlib
+import math
 import re
 import time
+from collections import Counter
 from dataclasses import dataclass
 from typing import Any
 
@@ -44,7 +46,7 @@ class CacheEntry:
 class ResponseCache:
     """Simple in-memory cache skeleton.
 
-    TODO(student): Add a better semantic similarity function and false-hit guardrails.
+    Uses semantic similarity and false-hit guardrails.
     Use the module-level _is_uncacheable() and _looks_like_false_hit() helpers in your
     get() and set() methods.  For production, replace with SharedRedisCache.
     """
@@ -53,11 +55,12 @@ class ResponseCache:
         self.ttl_seconds = ttl_seconds
         self.similarity_threshold = similarity_threshold
         self._entries: list[CacheEntry] = []
+        self.false_hit_log: list[dict[str, object]] = []
 
     def get(self, query: str) -> tuple[str | None, float]:
         """Look up a cached response by semantic similarity.
 
-        TODO(student): Implement cache lookup with guardrails:
+        Cache lookup guardrails:
         1. Return (None, 0.0) if _is_uncacheable(query) — privacy check
         2. Evict expired entries (compare time.time() - created_at vs ttl_seconds)
         3. Find best matching entry using self.similarity(query, entry.key)
@@ -70,22 +73,59 @@ class ResponseCache:
         You'll need a self.false_hit_log: list[dict[str, object]] attribute
         (add it in __init__).
         """
-        raise NotImplementedError("TODO: implement get()")
+        if _is_uncacheable(query):
+            return None, 0.0
+
+        now = time.time()
+        self._entries = [
+            entry for entry in self._entries
+            if now - entry.created_at <= self.ttl_seconds
+        ]
+        best_entry: CacheEntry | None = None
+        best_score = 0.0
+        for entry in self._entries:
+            score = self.similarity(query, entry.key)
+            if score > best_score:
+                best_entry = entry
+                best_score = score
+
+        if best_entry is not None and best_score >= self.similarity_threshold:
+            if _looks_like_false_hit(query, best_entry.key):
+                self.false_hit_log.append(
+                    {
+                        "query": query,
+                        "cached_key": best_entry.key,
+                        "score": best_score,
+                        "reason": "date_or_number_mismatch",
+                    }
+                )
+                return None, best_score
+            return best_entry.value, best_score
+        return None, best_score
 
     def set(self, query: str, value: str, metadata: dict[str, str] | None = None) -> None:
         """Store a response in cache.
 
-        TODO(student): Implement with privacy guardrail:
+        Privacy-preserving storage:
         1. Return immediately if _is_uncacheable(query)
         2. Append a CacheEntry to self._entries
         """
-        raise NotImplementedError("TODO: implement set()")
+        if _is_uncacheable(query):
+            return
+        self._entries.append(
+            CacheEntry(
+                key=query,
+                value=value,
+                created_at=time.time(),
+                metadata=metadata or {},
+            )
+        )
 
     @staticmethod
     def similarity(a: str, b: str) -> float:
         """Compute semantic similarity between two strings.
 
-        TODO(student): Implement cosine similarity over character n-grams + word tokens.
+        Uses cosine similarity over character n-grams and word tokens.
         The naive token-overlap (Jaccard) approach loses too much information.
 
         Suggested approach:
@@ -98,7 +138,29 @@ class ResponseCache:
         Hint: Use collections.Counter and math.sqrt.
         Import them at the top of the file.
         """
-        raise NotImplementedError("TODO: implement similarity()")
+        if a == b:
+            return 1.0
+
+        def tokens(text: str) -> list[str]:
+            words = re.findall(r"\w+", text.lower())
+            ngrams = [
+                word[index:index + 3]
+                for word in words
+                for index in range(len(word) - 2)
+            ]
+            return words + ngrams
+
+        vector_a = Counter(tokens(a))
+        vector_b = Counter(tokens(b))
+        if not vector_a or not vector_b:
+            return 0.0
+        dot_product = sum(
+            count * vector_b.get(token, 0)
+            for token, count in vector_a.items()
+        )
+        magnitude_a = math.sqrt(sum(count * count for count in vector_a.values()))
+        magnitude_b = math.sqrt(sum(count * count for count in vector_b.values()))
+        return dot_product / (magnitude_a * magnitude_b)
 
 
 # ---------------------------------------------------------------------------
@@ -109,8 +171,7 @@ class ResponseCache:
 class SharedRedisCache:
     """Redis-backed shared cache for multi-instance deployments.
 
-    TODO(student): Implement the get() and set() methods using Redis commands
-    so that cache state is shared across multiple gateway instances.
+    Uses Redis commands so cache state is shared across gateway instances.
 
     Data model (suggested):
         Key    = "{prefix}{query_hash}"   (Redis String namespace)
@@ -152,7 +213,7 @@ class SharedRedisCache:
     def get(self, query: str) -> tuple[str | None, float]:
         """Look up a cached response from Redis.
 
-        TODO(student): Implement cache lookup.  Suggested steps:
+        Cache lookup steps:
         1. Return (None, 0.0) if _is_uncacheable(query)
         2. Build exact-match key: f"{self.prefix}{self._query_hash(query)}"
         3. Try self._redis.hget(key, "response") — if found return (response, 1.0)
@@ -163,18 +224,60 @@ class SharedRedisCache:
         7. Before returning a match, check _looks_like_false_hit(); if true,
            append to self.false_hit_log and return (None, best_score)
         """
-        return None, 0.0
+        if _is_uncacheable(query):
+            return None, 0.0
+
+        exact_key = f"{self.prefix}{self._query_hash(query)}"
+        exact_response = self._redis.hget(exact_key, "response")
+        if exact_response is not None:
+            return str(exact_response), 1.0
+
+        best_query: str | None = None
+        best_response: str | None = None
+        best_score = 0.0
+        for key in self._redis.scan_iter(f"{self.prefix}*"):
+            cached_query = self._redis.hget(key, "query")
+            if cached_query is None:
+                continue
+            score = ResponseCache.similarity(query, str(cached_query))
+            if score > best_score:
+                best_query = str(cached_query)
+                response = self._redis.hget(key, "response")
+                best_response = str(response) if response is not None else None
+                best_score = score
+
+        if (
+            best_query is not None
+            and best_response is not None
+            and best_score >= self.similarity_threshold
+        ):
+            if _looks_like_false_hit(query, best_query):
+                self.false_hit_log.append(
+                    {
+                        "query": query,
+                        "cached_key": best_query,
+                        "score": best_score,
+                        "reason": "date_or_number_mismatch",
+                    }
+                )
+                return None, best_score
+            return best_response, best_score
+        return None, best_score
 
     def set(self, query: str, value: str, metadata: dict[str, str] | None = None) -> None:
         """Store a response in Redis with TTL.
 
-        TODO(student): Implement cache storage.  Suggested steps:
+        Cache storage steps:
         1. Return immediately if _is_uncacheable(query)
         2. Build key: f"{self.prefix}{self._query_hash(query)}"
         3. self._redis.hset(key, mapping={"query": query, "response": value})
         4. self._redis.expire(key, self.ttl_seconds)
         """
-        pass
+        if _is_uncacheable(query):
+            return
+        key = f"{self.prefix}{self._query_hash(query)}"
+        self._redis.hset(key, mapping={"query": query, "response": value})
+        self._redis.expire(key, self.ttl_seconds)
 
     def flush(self) -> None:
         """Remove all entries with this cache prefix (for testing)."""
@@ -190,3 +293,76 @@ class SharedRedisCache:
     def _query_hash(query: str) -> str:
         """Deterministic short hash for a query string."""
         return hashlib.md5(query.lower().strip().encode()).hexdigest()[:12]
+
+
+class GracefulRedisCache:
+    """Redis cache with an in-memory fallback when Redis is unavailable."""
+
+    def __init__(
+        self,
+        redis_url: str,
+        ttl_seconds: int,
+        similarity_threshold: float,
+        prefix: str = "rl:cache:",
+    ):
+        self._shared = SharedRedisCache(
+            redis_url,
+            ttl_seconds,
+            similarity_threshold,
+            prefix,
+        )
+        self._fallback = ResponseCache(ttl_seconds, similarity_threshold)
+        self.degraded = False
+        self.fallback_count = 0
+        self.last_error: str | None = None
+
+    @property
+    def false_hit_log(self) -> list[dict[str, object]]:
+        return self._shared.false_hit_log + self._fallback.false_hit_log
+
+    def get(self, query: str) -> tuple[str | None, float]:
+        try:
+            result = self._shared.get(query)
+            self._mark_healthy()
+            if result[0] is not None:
+                self._fallback.set(query, result[0])
+            return result
+        except Exception as exc:
+            self._mark_degraded(exc)
+            return self._fallback.get(query)
+
+    def set(
+        self,
+        query: str,
+        value: str,
+        metadata: dict[str, str] | None = None,
+    ) -> None:
+        self._fallback.set(query, value, metadata)
+        try:
+            self._shared.set(query, value, metadata)
+            self._mark_healthy()
+        except Exception as exc:
+            self._mark_degraded(exc)
+
+    def ping(self) -> bool:
+        return self._shared.ping()
+
+    def flush(self) -> None:
+        self._fallback._entries.clear()
+        try:
+            self._shared.flush()
+            self._mark_healthy()
+        except Exception as exc:
+            self._mark_degraded(exc)
+
+    def close(self) -> None:
+        self._shared.close()
+
+    def _mark_degraded(self, exc: Exception) -> None:
+        self.degraded = True
+        self.fallback_count += 1
+        self.last_error = f"{type(exc).__name__}: {exc}"
+
+    def _mark_healthy(self) -> None:
+        self.degraded = False
+        self.last_error = None

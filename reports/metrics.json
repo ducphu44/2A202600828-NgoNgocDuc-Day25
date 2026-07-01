@@ -1,0 +1,31 @@
+{
+  "total_requests": 400,
+  "availability": 0.99,
+  "error_rate": 0.01,
+  "latency_p50_ms": 290.01,
+  "latency_p95_ms": 317.22,
+  "latency_p99_ms": 323.04,
+  "fallback_success_rate": 0.9649,
+  "cost_optimized_requests": 0,
+  "budget_exhausted_requests": 0,
+  "cache_hit_rate": 0.6975,
+  "circuit_open_count": 3,
+  "recovery_time_ms": null,
+  "estimated_cost": 0.043146,
+  "estimated_cost_saved": 0.279,
+  "duration_ms": 5481.67,
+  "throughput_rps": 72.97,
+  "scenarios": {
+    "primary_timeout_100": "pass",
+    "primary_flaky_50": "pass",
+    "all_healthy": "pass",
+    "primary_flaky_75": "pass"
+  },
+  "slos": {
+    "availability": "pass",
+    "latency_p95": "pass",
+    "fallback_success_rate": "pass",
+    "cache_hit_rate": "pass",
+    "recovery_time": "inconclusive"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "setup": {
+    "requests": 100,
+    "provider_fail_rates": {
+      "primary": 0.0,
+      "backup": 0.0
+    },
+    "cache_enabled": false,
+    "random_seed": 10
+  },
+  "sequential_workers_1": {
+    "availability": 1.0,
+    "latency_p50_ms": 212.89,
+    "latency_p95_ms": 241.77,
+    "duration_ms": 21439.68,
+    "throughput_rps": 4.66
+  },
+  "concurrent_workers_8": {
+    "availability": 1.0,
+    "latency_p50_ms": 213.01,
+    "latency_p95_ms": 240.15,
+    "duration_ms": 2775.69,
+    "throughput_rps": 36.03
+  },
+  "throughput_multiplier": 7.73
+}

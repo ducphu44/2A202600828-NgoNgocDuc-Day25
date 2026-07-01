@@ -1,0 +1,30 @@
+Day 10 Reliability Lab — Baseline Test Evidence
+Recorded: 2026-07-01 (Asia/Ho_Chi_Minh)
+
+Command:
+pytest -q
+
+Result:
+25 failed, 4 passed, 6 skipped, 7 xfailed in 0.76s
+
+Failure groups:
+- tests/test_cache.py: 9 failed
+  - ResponseCache.set() not implemented
+  - ResponseCache.similarity() not implemented
+  - ResponseCache.get() not implemented
+- tests/test_circuit_breaker.py: 12 failed
+  - CircuitBreaker.allow_request() not implemented
+  - CircuitBreaker.call() not implemented
+  - CircuitBreaker.record_success() not implemented
+  - CircuitBreaker.record_failure() not implemented
+- tests/test_gateway_contract.py: 4 failed
+  - ReliabilityGateway.complete() not implemented
+
+Skipped:
+- 6 Redis tests skipped because Redis was not running.
+
+Expected failures:
+- 7 TODO requirement tests marked xfail.
+
+Conclusion:
+This is the expected starter-repository baseline before implementing the lab TODOs.

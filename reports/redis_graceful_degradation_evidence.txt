@@ -1,0 +1,15 @@
+Redis Cache Graceful-Degradation Evidence
+
+Outage target:
+redis://localhost:6399/15 (no Redis server listening)
+
+Observed behavior:
+- Redis write failed; response was retained in ResponseCache.
+- Redis read failed; the local response was returned with score 1.0.
+- Gateway first request used the primary provider.
+- Gateway second request returned route cache_hit:1.00.
+- Privacy-sensitive query was not retained by the local fallback.
+
+Verification:
+tests/test_redis_graceful_degradation.py: 3 passed
+Full suite: 41 passed, 7 xpassed

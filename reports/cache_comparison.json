@@ -1,0 +1,20 @@
+{
+  "with_cache": {
+    "total_requests": 100,
+    "availability": 1.0,
+    "latency_p50_ms": 212.05,
+    "latency_p95_ms": 241.21,
+    "cache_hit_rate": 0.65,
+    "estimated_cost": 0.01969,
+    "estimated_cost_saved": 0.065
+  },
+  "without_cache": {
+    "total_requests": 100,
+    "availability": 1.0,
+    "latency_p50_ms": 217.04,
+    "latency_p95_ms": 242.02,
+    "cache_hit_rate": 0.0,
+    "estimated_cost": 0.06186,
+    "estimated_cost_saved": 0.0
+  }
+}

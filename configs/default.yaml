@@ -11,17 +11,31 @@ circuit_breaker:
   failure_threshold: 3
   reset_timeout_seconds: 2
   success_threshold: 1
+  backend: redis
+  redis_url: "redis://localhost:6379/0"
+  state_ttl_seconds: 60
 cache:
   enabled: true
-  backend: memory          # "memory" (default) or "redis" (requires docker compose up -d)
+  backend: redis           # Shared cache for multi-instance gateway deployments
   ttl_seconds: 300
   similarity_threshold: 0.92
   redis_url: "redis://localhost:6379/0"
 load_test:
   requests: 100
+  workers: 8
+cost_budget:
+  enabled: false
+  max_cost: 0.05
+  warning_ratio: 0.8
+slos:
+  availability_min: 0.99
+  latency_p95_max_ms: 2500
+  fallback_success_rate_min: 0.95
+  cache_hit_rate_min: 0.10
+  recovery_time_max_ms: 5000
 
 # Chaos scenarios: each overrides provider fail_rate for targeted testing.
-# TODO(student): Add more scenarios or tweak these.
+# Each scenario overrides provider failure rates for targeted testing.
 scenarios:
   - name: primary_timeout_100
     description: "Primary provider fails 100% — all traffic should fallback"
@@ -33,4 +47,11 @@ scenarios:
       primary: 0.5
   - name: all_healthy
     description: "Baseline — both providers healthy"
-    provider_overrides: {}
+    provider_overrides:
+      primary: 0.0
+      backup: 0.0
+  - name: primary_flaky_75
+    description: "Custom stress case — primary fails 75%, backup remains available"
+    provider_overrides:
+      primary: 0.75
+      backup: 0.0

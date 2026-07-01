@@ -1,0 +1,21 @@
+Circuit Breaker Property-Based Test Evidence
+
+Framework:
+Hypothesis 6.155.7
+
+Generated properties:
+- Random failure thresholds from 1 through 10.
+- Random failure counts from 0 through 20.
+- Random success/failure counter reset combinations.
+- Random failure and success thresholds in HALF_OPEN.
+
+State-machine exploration:
+- 100 generated examples.
+- 50 state transitions per example.
+- Rules: record success, record failure, advance OPEN to HALF_OPEN.
+- Invariants: counters never negative, OPEN always has opened_at,
+  and transition logs never contain no-op transitions.
+
+Result:
+tests/test_circuit_breaker_properties.py: 4 passed
+Full suite: 48 passed, 7 xpassed

@@ -1,0 +1,19 @@
+Redis Circuit Breaker Shared-State Evidence
+
+Configuration:
+- backend: redis
+- failure_threshold: 2
+- reset_timeout_seconds: 0.1
+- state_ttl_seconds: 30
+
+Observed across two independently constructed breaker instances:
+
+{'instance_a_state': 'open', 'instance_b_state': 'open', 'shared_failure_count': 2, 'b_denied_while_open': True}
+{'b_acquired_half_open_probe': True, 'a_denied_extra_probe': True, 'shared_state': 'half_open'}
+{'recovered_state_seen_by_a': 'closed'}
+
+Verification:
+- Redis hash counters use HINCRBY.
+- State updates refresh EXPIRE.
+- HALF_OPEN ownership uses a Redis SET NX probe lock.
+- tests/test_redis_circuit_breaker.py: 3 passed.

@@ -1,0 +1,16 @@
+Cost-Aware Routing Evidence
+
+Policy:
+- Below 80% of budget: normal primary -> fallback provider chain.
+- At or above 80%: route only to the provider with the lowest cost_per_1k_tokens.
+- At or above 100%: cache-only; return budget_exhausted on cache miss.
+
+Verified behavior:
+- cumulative_cost=8.0 / max_cost=10.0 -> provider=cheap, route=cost_optimized.
+- cumulative_cost=10.0 / max_cost=10.0 + cached prompt -> cache_hit:1.00.
+- cumulative_cost=10.0 / max_cost=10.0 + uncached prompt -> budget_exhausted, cost=0.
+- Successful provider cost is added to cumulative_cost.
+
+Tests:
+tests/test_cost_aware_routing.py: 3 passed
+Full suite: 44 passed, 7 xpassed

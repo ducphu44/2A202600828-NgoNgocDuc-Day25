@@ -1,0 +1,19 @@
+Automated SLO Evaluation Evidence
+
+Configured targets:
+- availability >= 0.99
+- latency P95 < 2500 ms
+- fallback success rate >= 0.95
+- cache hit rate >= 0.10
+- recovery time < 5000 ms
+
+Latest chaos results:
+- availability: 0.9975 -> PASS
+- latency P95: 321.02 ms -> PASS
+- fallback success rate: 0.9917 -> PASS
+- cache hit rate: 0.6825 -> PASS
+- recovery time: no OPEN -> CLOSED pair observed -> INCONCLUSIVE
+
+Verification:
+tests/test_slo_evaluation.py: 3 passed
+Full suite: 51 passed, 7 xpassed

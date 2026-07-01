@@ -14,6 +14,7 @@ def main() -> None:
     config = load_config(args.config)
     metrics = run_simulation(config, load_queries())
     metrics.write_json(args.out)
+    metrics.write_csv(args.out.rsplit(".", 1)[0] + ".csv")
     print(f"wrote {args.out}")
 
 
